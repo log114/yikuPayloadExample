@@ -92,6 +92,9 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
     private var isInit: Boolean = false
     private var isFirstConneted: Boolean = true
     private var settingTimer: Timer? = null
+    private var isSettingTtsPlay: Boolean = false
+    private var isSettingAlarmPlay: Boolean = false
+    private var isSettingAudioPlay: Boolean = false
 
     private var isPlayingAudio: Boolean = false
     private lateinit var audioListView: ListView
@@ -115,8 +118,9 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
 
         // 播放警报
         playAlarmBtn.setOnClickListener {
+            isSettingAlarmPlay = true
             sharedPreferences.edit {
-                if (!fourInOne2Service.isPlayAlarm) {
+                if (!isPlayAlarm) {
                     // 播放警报
                     fourInOne2Service.playAlarm()
                     playAlarmBtn.setText(R.string.stop_playing)
@@ -127,10 +131,16 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                     playAlarmBtn.setText(R.string.play_alarm)
                     putBoolean("alar_status", false);
                 }
+                isPlayAlarm = !isPlayAlarm
+            }
+            thread {
+                Thread.sleep(2000)
+                isSettingAlarmPlay = false
             }
         }
         // 文字转语音
         ttsPlayBtn.setOnClickListener {
+            isSettingTtsPlay = true
             if(isLoopTTSPlaying) {
                 fourInOne2Service.stopLoopTts()
                 ttsPlayBtn.setText(R.string.play)
@@ -171,6 +181,10 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                 }
                 ttsPlayBtn.setText(R.string.stop_playing)
                 isLoopTTSPlaying = true
+            }
+            thread {
+                Thread.sleep(2000)
+                isSettingTtsPlay = false
             }
         }
         // 设置文字转语音
@@ -215,6 +229,7 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
 
         // 播放、停止播放音频文件
         audioPlayBtn.setOnClickListener {
+            isSettingAudioPlay = true
             if(isPlayingAudio) {
                 fourInOne2Service.stopPlayAudio()
                 adapter?.stopPlaying()
@@ -235,6 +250,10 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                 }
             }
             isPlayingAudio = !isPlayingAudio
+            thread {
+                Thread.sleep(2000)
+                isSettingAudioPlay = false
+            }
         }
 
         // 打开音频文件选择列表
@@ -473,11 +492,12 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                 while (i < files.size) {
                     Log.i(TAG, "item:${files[i]}")
                     if ("" != files[i]) {
-                        Log.i(TAG, "添加item:${files[i]}")
-                        tempList.add(files[i])
+                        // 只保留 "##" 前面的文件名
+                        val fileName = files[i].substringBefore("##")
+                        Log.i(TAG, "添加item:$fileName")
+                        tempList.add(fileName)
                     }
                     i++
-
                 }
 
                 mainHandler.post {
@@ -581,6 +601,7 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                         isFirstConneted = false
                         fourInOne2Service.setContext(context)
                         fourInOne2Service.setVolume(volumeSeekBar.progress)
+                        setCallbacks()
                     }
                 }
                 else{// 未连接
@@ -720,6 +741,7 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                 return "SpeakerWeightCallback"
             }
 
+            // 主动上报数据示例：[99]"{"volume_real": 30, "volume_limit": 100, "temperature_CPU": "72.2", "reception": "free", "audioPlayStation": "free", "audioPlay": "free", "realtimehouting": "free", "ttsPlay": "free", "alarmPlay": "free"，"playInfo":{"name":"宋冬野 - 安和桥.mp3","time":"20/300"}}"
             override fun onMsg(msg: ByteArray) {
                 // 温度、音量返回
                 if (msg.size > 6 && String(msg.slice(0..3).toByteArray()) == "[99]") {
@@ -735,18 +757,64 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                         // 使用 Kotlin 标准库的 JSONObject 进行解析
                         val jsonObject = JSONObject(jsonString)
                         // 从JSON对象中提取数据
-                        val volumeReal = jsonObject.getInt("volume_real")
-                        val temperatureCPU = jsonObject.getDouble("temperature_CPU")
-                        val reception = jsonObject.getString("reception") // 收音状态
-                        val audioPlayStation = jsonObject.getString("audioPlayStation") // 声卡播放总状态
-                        val audioPlay = jsonObject.getString("audioPlay") // 音频播放状态
-                        val realtimehouting = jsonObject.getString("realtimehouting") // 实时喊话状态
-                        val ttsPlay = jsonObject.getString("ttsPlay") // tts播放状态
-                        val alarmPlay = jsonObject.getString("alarmPlay") // 警报播放状态
+                        fun safeInt(key: String, def: Int = 0) = if (jsonObject.isNull(key)) def else jsonObject.optInt(key, def)
+                        fun safeDouble(key: String, def: Double = 0.0) = if (jsonObject.isNull(key)) def else jsonObject.optDouble(key, def)
+                        fun safeStr(key: String, def: String = "") = jsonObject.optString(key, def).ifEmpty { def }
+
+                        val volumeReal      = safeInt("volume_real")
+                        val temperatureCPU  = safeDouble("temperature_CPU")
+                        val reception       = safeStr("reception")
+                        val audioPlayStation = safeStr("audioPlayStation")
+                        val audioPlay       = safeStr("audioPlay")
+                        val realtimehouting = safeStr("realtimehouting")
+                        val ttsPlay         = safeStr("ttsPlay")
+                        val alarmPlay       = safeStr("alarmPlay")
+
+                        val playInfo = jsonObject.optJSONObject("playInfo") ?: JSONObject() // 别让它为 null
+                        val audioName = safeStr("name")
                         // 更新到主线程
                         val handler = Handler(Looper.getMainLooper())
                         handler.post {
-
+                            if(!isSettingTtsPlay && ttsPlay != "") {
+                                val isTtsPlaying = ttsPlay == "busy"
+                                if(isTtsPlaying) {
+                                    isLoopTTSPlaying = true
+                                    ttsPlayBtn.setText(R.string.stop_playing)
+                                }
+                                else {
+                                    isLoopTTSPlaying = false
+                                    ttsPlayBtn.setText(R.string.play)
+                                }
+                            }
+                            if(!isSettingAlarmPlay && alarmPlay != "") {
+                                val isAlarmPlaying = alarmPlay == "busy"
+                                if(isPlayAlarm != isAlarmPlaying) {
+                                    isPlayAlarm = isAlarmPlaying
+                                    if(isPlayAlarm) {
+                                        playAlarmBtn.setText(R.string.stop_playing)
+                                    }
+                                    else {
+                                        playAlarmBtn.setText(R.string.play_alarm)
+                                    }
+                                }
+                            }
+                            if(!isSettingAudioPlay && audioPlay != "") {
+                                val isAudioPlaying = audioPlay == "busy"
+                                if(isPlayingAudio != isAudioPlaying) {
+                                    isPlayingAudio = isAudioPlaying
+                                    if(isPlayingAudio) {
+                                        audioPlayBtn.setText(R.string.stop_playing)
+                                        if(audioName != "") {
+                                            getFileList()
+                                            // 文件加载完成后恢复选中状态
+                                            restoreSelection()
+                                        }
+                                    }
+                                    else {
+                                        audioPlayBtn.setText(R.string.play)
+                                    }
+                                }
+                            }
                         }
                     } catch (e: JSONException) {
                         // 处理JSON解析错误（如键不存在、类型不匹配、格式错误等）

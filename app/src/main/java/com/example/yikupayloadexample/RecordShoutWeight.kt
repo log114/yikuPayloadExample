@@ -87,9 +87,10 @@ class RecordShoutWeight(context: Context, attr: AttributeSet?, defStyleAttr: Int
                 val newList = mutableListOf<RecordPo>()
                 files.forEachIndexed { index, name ->
                     if (name.isNotEmpty()) {
-                        val playing = audioPlayingStatusMap[name] ?: false
-                        val loop = audioLoopStatusMap[name] ?: false
-                        newList.add(RecordPo(index, name, checked = false, playing = playing, loop = loop))
+                        val newName = name.substringBefore("##")
+                        val playing = audioPlayingStatusMap[newName] ?: false
+                        val loop = audioLoopStatusMap[newName] ?: false
+                        newList.add(RecordPo(index, newName, checked = false, playing = playing, loop = loop))
                     }
                 }
 

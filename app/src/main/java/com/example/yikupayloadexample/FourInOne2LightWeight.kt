@@ -175,14 +175,22 @@ class FourInOne2LightWeight(context: Context, attr: AttributeSet?, defStyleAttr:
             }
         }
         // 红蓝模式
-        if(msg[7].toInt() != 0 && !isSettingRedAndBlueMode) {
+        if(!isSettingRedAndBlueMode) {
             Log.d(TAG, "自动更新红蓝模式")
             redAndBlueMode = msg[7].toInt()
-            currentMode = modeItems[redAndBlueMode - 1]
-            isOpenRedAndBlue = true
-            handler.post {
-                currentModeText.text = currentMode.name
-                redAndBlueBtn.setText(R.string.close)
+            if(redAndBlueMode == 0) {
+                isOpenRedAndBlue = false
+                handler.post {
+                    redAndBlueBtn.setText(R.string.open)
+                }
+            }
+            else {
+                currentMode = modeItems[redAndBlueMode - 1]
+                isOpenRedAndBlue = true
+                handler.post {
+                    currentModeText.text = currentMode.name
+                    redAndBlueBtn.setText(R.string.close)
+                }
             }
         }
         handler.post {

@@ -398,11 +398,12 @@ class AllInOneSpeakerWeight(context: Context, attr: AttributeSet?, defStyleAttr:
                 while (i < files.size) {
                     Log.i(TAG, "item:${files[i]}")
                     if ("" != files[i]) {
-                        Log.i(TAG, "添加item:${files[i]}")
-                        tempList.add(files[i])
+                        // 只保留 "##" 前面的文件名
+                        val fileName = files[i].substringBefore("##")
+                        Log.i(TAG, "添加item:$fileName")
+                        tempList.add(fileName)
                     }
                     i++
-
                 }
 
                 mainHandler.post {
