@@ -38,6 +38,7 @@ import com.example.yikupayloadexample.component.AudioListAdapter
 import com.example.yikupayloadexample.component.DurationSliderView
 import com.yiku.yikupayloadSDK.util.MsgCallback
 import com.yiku.yikupayloadSDK.util.OpusUtils
+import com.yiku.yikupayloadSDK.util.ThrowerHost
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Timer
@@ -95,6 +96,7 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
     private var isSettingTtsPlay: Boolean = false
     private var isSettingAlarmPlay: Boolean = false
     private var isSettingAudioPlay: Boolean = false
+    private var isSettingVolume: Boolean = false
 
     private var isPlayingAudio: Boolean = false
     private lateinit var audioListView: ListView
@@ -111,7 +113,6 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
     private val channelsConfig = AudioFormat.CHANNEL_OUT_MONO  // CHANNEL_OUT_MONO 单声道 CHANNEL_OUT_STEREO双声道
     private var ttsLoopInterval = 0; // tts的循环播放时间间隔，单位：0.1秒
     private var audioLoopInterval = 0; // 音频文件的循环播放时间间隔，单位：0.1秒
-    private var isNeedInit = false // 判断是否需要根据反馈消息初始化界面状态
 
     init {
         initView(context)
@@ -221,9 +222,14 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                 volumeText.text = "${seekBar.progress}%"
             }
             override fun onStartTrackingTouch(seekBar: SeekBar) {
+                isSettingVolume = true
             }
             override fun onStopTrackingTouch(seekBar: SeekBar) {
                 fourInOne2Service.setVolume(seekBar.progress)
+                thread {
+                    Thread.sleep(1500)
+                    isSettingVolume = false
+                }
             }
         })
 
@@ -743,10 +749,10 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
 
             // 主动上报数据示例：[99]"{"volume_real": 30, "volume_limit": 100, "temperature_CPU": "72.2", "reception": "free", "audioPlayStation": "free", "audioPlay": "free", "realtimehouting": "free", "ttsPlay": "free", "alarmPlay": "free"，"playInfo":{"name":"宋冬野 - 安和桥.mp3","time":"20/300"}}"
             override fun onMsg(msg: ByteArray) {
+                Log.d(TAG, "收到数据")
                 // 温度、音量返回
                 if (msg.size > 6 && String(msg.slice(0..3).toByteArray()) == "[99]") {
-                    if(!isNeedInit) return
-
+                    Log.d(TAG, "收到主动上报")
                     // 假设 msg 是一个 ByteArray
                     val dataLength = msg.size - 2 - 4
                     // 使用 Kotlin 的 sliceArray 方法提取子数组，更简洁
@@ -757,8 +763,8 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                         // 使用 Kotlin 标准库的 JSONObject 进行解析
                         val jsonObject = JSONObject(jsonString)
                         // 从JSON对象中提取数据
-                        fun safeInt(key: String, def: Int = 0) = if (jsonObject.isNull(key)) def else jsonObject.optInt(key, def)
-                        fun safeDouble(key: String, def: Double = 0.0) = if (jsonObject.isNull(key)) def else jsonObject.optDouble(key, def)
+                        fun safeInt(key: String, def: Int = -1) = if (jsonObject.isNull(key)) def else jsonObject.optInt(key, def)
+                        fun safeDouble(key: String, def: Double = -1.0) = if (jsonObject.isNull(key)) def else jsonObject.optDouble(key, def)
                         fun safeStr(key: String, def: String = "") = jsonObject.optString(key, def).ifEmpty { def }
 
                         val volumeReal      = safeInt("volume_real")
@@ -814,6 +820,9 @@ class FourInOne2SpeakerWeight(context: Context, attr: AttributeSet?, defStyleAtt
                                         audioPlayBtn.setText(R.string.play)
                                     }
                                 }
+                            }
+                            if(!isSettingVolume && volumeReal != -1) {
+                                volumeSeekBar.progress = volumeReal
                             }
                         }
                     } catch (e: JSONException) {

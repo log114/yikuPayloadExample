@@ -135,6 +135,7 @@ class FourInOne2LightWeight(context: Context, attr: AttributeSet?, defStyleAttr:
         })
         // 开、关红蓝
         redAndBlueBtn.setOnClickListener {
+            isSettingRedAndBlueMode = true
             // 已打开，关闭
             if(isOpenRedAndBlue) {
                 redAndBlueBtn.setText(R.string.open)
@@ -145,8 +146,11 @@ class FourInOne2LightWeight(context: Context, attr: AttributeSet?, defStyleAttr:
                 redAndBlueBtn.setText(R.string.close)
                 fourInOne2Service.redBlueLedControl(redAndBlueMode.toByte())
             }
-            isSettingRedAndBlueMode = false
             isOpenRedAndBlue = !isOpenRedAndBlue
+            thread {
+                Thread.sleep(2000)
+                isSettingRedAndBlueMode = false
+            }
         }
         setConnectState()
     }
@@ -177,14 +181,14 @@ class FourInOne2LightWeight(context: Context, attr: AttributeSet?, defStyleAttr:
         // 红蓝模式
         if(!isSettingRedAndBlueMode) {
             Log.d(TAG, "自动更新红蓝模式")
-            redAndBlueMode = msg[7].toInt()
-            if(redAndBlueMode == 0) {
+            if(msg[7].toInt() == 0) {
                 isOpenRedAndBlue = false
                 handler.post {
                     redAndBlueBtn.setText(R.string.open)
                 }
             }
             else {
+                redAndBlueMode = msg[7].toInt()
                 currentMode = modeItems[redAndBlueMode - 1]
                 isOpenRedAndBlue = true
                 handler.post {
